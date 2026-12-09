@@ -37,7 +37,12 @@
 #define REQUEST_TLS_SESSION_STATUS 0x14
 #define CMD_GET_VERSION 0x01
 #define CMD_GET_START_INFO 0x19
+#define CMD_STORAGE_INFO_GET 0x3e
+#define CMD_STORAGE_PART_READ 0x40
 #define CMD_HW_INFO_GET 0xaf
+
+#define STORAGE_PART_ID_HOST 2
+#define HOST_PARTITION_SIZE 0x1000
 
 #define BULK_TIMEOUT_MS 2000
 
@@ -151,15 +156,18 @@ int main(int argc, char **argv)
    libusb_context *ctx = NULL;
    libusb_device_handle *dev = NULL;
    int rc, ret = EXIT_FAILURE, info = 0;
+   const char *storage_out = NULL;
    uint8_t tls[2] = {0, 0};
-   uint8_t resp[128];
+   uint8_t resp[8192];
    int got;
 
    if (argc > 1 && strcmp(argv[1], "--info") == 0)
       info = 1;
-   else if (argc > 1)
+   else if (argc > 2 && strcmp(argv[1], "--storage") == 0)
+      storage_out = argv[2];
+   else
    {
-      fprintf(stderr, "usage: %s [--info]\n", argv[0]);
+      fprintf(stderr, "usage: %s [--info | --storage OUTFILE]\n", argv[0]);
       return EXIT_FAILURE;
    }
 
@@ -234,6 +242,52 @@ int main(int argc, char **argv)
          got = send_cmd(dev, hw, sizeof(hw), resp, want, "HW_INFO_GET");
          if (got < 0)
             goto out_release;
+      }
+   }
+
+   if (storage_out)
+   {
+      uint8_t cmd = CMD_STORAGE_INFO_GET;
+      got = send_cmd(dev, &cmd, 1, resp, 208, "STORAGE_INFO_GET");
+      if (got < 0)
+         goto out_release;
+      if (got >= 16)
+      {
+         unsigned parts = rd_u16(resp + 14);
+         printf("  num_partitions : %u\n", parts);
+         for (unsigned i = 0; i < parts && 16 + 12 * (int)i + 12 <= got; i++)
+         {
+            const uint8_t *p = resp + 16 + 12 * i;
+            printf("  partition %u    : id=%u offset=%u size=%u\n", i, rd_u16(p),
+                   rd_u32(p + 4), rd_u32(p + 8));
+         }
+      }
+
+      /* Host partition (part 2). This is where pairing data is stored. */
+      {
+         uint8_t msg[13] = {CMD_STORAGE_PART_READ, STORAGE_PART_ID_HOST, 0,
+                            0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0};
+         uint32_t off = 0, size = HOST_PARTITION_SIZE;
+         memcpy(msg + 5, &off, 4);
+         memcpy(msg + 9, &size, 4);
+         got = send_cmd(dev, msg, sizeof(msg), resp, 8 + HOST_PARTITION_SIZE,
+                        "STORAGE_PART_READ");
+         if (got < 8)
+            goto out_release;
+         uint32_t data_size = rd_u32(resp + 2);
+         printf("  host partition size: %u\n", data_size);
+         FILE *f = fopen(storage_out, "wb");
+         if (!f)
+         {
+            fprintf(stderr, "cannot open %s: %s\n", storage_out, strerror(errno));
+            goto out_release;
+         }
+         uint32_t to_write = data_size;
+         if (to_write > (uint32_t)(got - 8))
+            to_write = got - 8;
+         fwrite(resp + 8, 1, to_write, f);
+         fclose(f);
+         printf("  wrote %u bytes to %s\n", to_write, storage_out);
       }
    }
 

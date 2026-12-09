@@ -198,3 +198,24 @@ Options:
 2. Pair from Linux, accepting that Windows Hello must be re-set up afterwards
    (Windows can re-pair). Needed to actually use the fingerprint reader on
    Linux.
+
+### 2026-12-09 - host partition read (backup before pairing)
+
+`tools/fp-probe --storage captures/host-partition.bin` sends only read-only
+commands: `STORAGE_INFO_GET` (0x3e) and `STORAGE_PART_READ` (0x40, host
+partition = id 2, 0x1000 bytes). The sensor answers them **in plaintext**
+(no TLS session is required for these reads).
+
+| Partition | Offset | Size |
+|-----------|--------|------|
+| 1 | 0x51000000 | 647168 |
+| 2 | 0x5109f000 | 4096 |
+| 3 | 0x5109e000 | 4096 |
+
+The host partition is a tag/value container: tag 1 (4-byte version), tag 2
+(0x550 = 1360 bytes, the Windows pairing data, DPAPI-wrapped), tag 3, then
+0xff padding. The full 4096-byte image is saved locally in
+`captures/host-partition.bin` (gitignored - it is pairing data).
+
+This is the safety net for pairing: the Windows pairing data can be read out
+before a Linux PAIR overwrites it.
