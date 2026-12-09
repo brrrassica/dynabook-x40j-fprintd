@@ -136,3 +136,19 @@ pacman -Qs fprint
 systemctl status fprintd
 uname -a
 ```
+
+### 2026-12-09 - vendor DLL static analysis (control requests)
+
+radare2 + r2ghidra (`aaa`, PE relocs applied) on `synaWudfBioUsb125.dll`:
+
+| Function | Finding |
+|----------|---------|
+| `fcn.180086090` | command-ID -> name logger; switch over IDs 1..0xae, same IDs as the `synaTudorMiS` enum |
+| `fcn.180065690` | vendor-specific control request wrapper (calls WinUsb_ControlTransfer through a vtable) |
+| `fcn.180081590` | calls it with `bmRequestType=0xc0, bRequest=0x14, wValue=0` -> TLS session status read |
+| `fcn.1800815f0` | calls it with `bmRequestType=0x40, bRequest=0x15` -> vendor write (`REQUEST_DFT_WRITE`) |
+
+The `0x14`/`0x15` requests match `synaTudorMiS/communication.h` and the
+`0x14` read the probe sends. The vendor driver loads WinUSB dynamically
+(`WINUSB.DLL` + `GetProcAddress`); the transport wrappers are
+`palWinUsbBulkWrite`/`palWinUsbBulkRead`/`palWinUsbReadInterruptData`.
