@@ -436,3 +436,18 @@ enroll via fprintd once (under the persisted pairing).
   - no-match on verify can mean wrong finger touched (e.g. an unenrolled
     finger of the same hand) - always confirm which finger was used before
     blaming the template.
+
+### 2026-12-09 - PAM applied (sudo + polkit)
+
+`scripts/pam-fingerprint.sh --apply`:
+
+- `/etc/pam.d/sudo` already had `auth sufficient pam_fprintd.so max-tries=1
+  timeout=5` + howdy lines (from October, inert until fprintd existed);
+  left as-is.
+- `/etc/pam.d/polkit-1` did not exist (polkit ships /usr/lib/pam.d/polkit-1);
+  the script copied it to /etc/pam.d and prepended the same pam_fprintd line.
+  This is the entry vpasskey-btw's polkit prompt path needs.
+- Module resolves via /usr/lib/security/pam_fprintd.so ->
+  /usr/local/lib/security/pam_fprintd.so (symlink).
+- Backups: /etc/pam.d/sudo.bak.20261209-143824,
+  /etc/pam.d/polkit-1.bak.1796813105.
