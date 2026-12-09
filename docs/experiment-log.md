@@ -309,3 +309,24 @@ Conclusions:
   remains Windows' own re-pair flow (state-3 sensors accept a fresh PAIR and
   `BackupPDtoSensor` rewrites the partition). The backup remains useful as a
   reference copy of the old pairing container.
+
+### 2026-12-09 - PAIR approved; fprintd persistence patch located
+
+Owner approved PAIR. The SAFE TEST guard was removed from the reference tree
+and `examples/enroll` was run (open -> PAIR -> TLS -> verify sensor
+certificate -> enrollment).
+
+Persistence note: libfprint's pairing data is exchanged via the
+`fpi-persistent-data` device property, but **nothing persists it except a
+patched fprintd** (`fp_device_get/set_persistent_data` have no callers in the
+library itself). The fork's README links a patch that lives in the
+`synaTudorMiS` repo:
+`libfprint/fprintd-load-store-persistent-data-from-device.patch` (243 lines;
+fprintd `src/device.c`: load at constructed(), save on dispose and on
+`notify::fpi-persistent-data`). Copied to
+`patches/fprintd-load-store-persistent-data-from-device.patch`.
+
+Without that patch every fprintd restart re-pairs (the sensor accepts a fresh
+PAIR each time), which is wasteful at best and may invalidate sensor-side
+enrollments tied to the old pairing. The patched fprintd is required for the
+system integration phase.
