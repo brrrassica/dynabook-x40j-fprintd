@@ -353,3 +353,29 @@ example re-opens (re-pairs, since examples never persist pairing data) and
 matches against the just-enrolled finger. Outcome decides how urgently the
 fprintd persistent-data patch (`patches/fprintd-load-store-persistent-data-from-device.patch`)
 is needed.
+
+### 2026-12-09 - enrollments are bound to the pairing (verify experiment)
+
+`examples/verify` (right index) re-opened the sensor: no persistent data ->
+"Need to pair sensor" -> fresh PAIR -> TLS -> open completed. The List action
+(`DB2_GET_OBJ_LIST`, templates) returned an empty set in ~25 ms and the
+example exited 1: **the print enrolled under the previous pairing is not
+visible after a re-pair.**
+
+Consequences:
+
+- Sensor DB objects are keyed to the active pairing. Re-pairing orphans
+  enrollments made earlier.
+- Therefore **pairing data persistence is mandatory** for real use: fprintd
+  must load/store it via the `fpi-persistent-data` API, i.e. the
+  `patches/fprintd-load-store-persistent-data-from-device.patch` must be
+  applied to fprintd. Without it every fprintd restart orphans all
+  enrollments.
+- The current sensor state: a fresh Linux pairing with one orphaned template
+  from the enroll run's pairing. Harmless for now; the SSFS partition is
+  647 KB and one template is tiny. `examples/clear-storage` can tidy it
+  before the final enrollment under the persistent pairing.
+
+Plan: system integration - install the fork's libfprint (with the 00d4 ID),
+build+patch fprintd with the persistent-data patch, udev rules, PAM, then
+enroll via fprintd once (under the persisted pairing).
