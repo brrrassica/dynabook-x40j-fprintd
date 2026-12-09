@@ -40,16 +40,23 @@ really want the template tied to root).
 
 ## PAM configuration
 
+On this laptop the `dynabook-x40j-howdy` installer owns the combined
+stack in `/etc/pam.d/sudo` and `/etc/pam.d/omarchy-lock-password`:
+fingerprint first (5 s window), IR face check second, password last.
+`scripts/pam-fingerprint.sh` inserts/normalizes its line to match; run
+it after (re-)running the howdy installer if it ever falls out of sync.
+
 ### sudo
 
-`/etc/pam.d/sudo`, add at the top of the `auth` section:
+`/etc/pam.d/sudo`, at the top of the `auth` section (below the header):
 
 ```
-auth      sufficient      pam_fprintd.so max-tries=1 timeout=10
+auth      sufficient      pam_fprintd.so max-tries=1 timeout=5
 ```
 
-`sufficient` means: if the fingerprint matches, skip the rest; if it fails or
-the user cancels, continue to the password.
+`sufficient` means: if the fingerprint matches, skip the rest (the
+camera never engages); if it fails or the 5-second window expires,
+continue to the next auth module (howdy, then password).
 
 ### polkit
 

@@ -9,7 +9,8 @@
 # you out of sudo.
 set -euo pipefail
 
-line='auth      sufficient      pam_fprintd.so max-tries=1 timeout=10'
+line='auth      sufficient      pam_fprintd.so max-tries=1 timeout=5'
+howdy_re='howdy/pam\.py'
 files=(/etc/pam.d/sudo /etc/pam.d/polkit-1)
 mode=dry-run
 
@@ -55,22 +56,38 @@ for f in "${files[@]}"; do
   if [[ $mode == dry-run ]]; then
     echo "== $f (dry run) =="
     if grep -q 'pam_fprintd\.so' "$f"; then
-      echo "  already configured"
+      grep 'pam_fprintd\.so' "$f" | sed 's/^/  current: /'
     else
-      echo "  would prepend: $line"
+      echo "  would insert above the howdy line (or after the header): $line"
     fi
     continue
   fi
 
   if grep -q 'pam_fprintd\.so' "$f"; then
-    echo "already configured: $f"
+    if grep -q "pam_fprintd\.so.*timeout=5" "$f"; then
+      echo "already configured: $f"
+    else
+      cp -a "$f" "$f.bak.$(date +%s)"
+      sed -i '/pam_fprintd\.so/c\'"$line" "$f"
+      echo "updated $f (backup: $f.bak.*)"
+    fi
   else
     cp -a "$f" "$f.bak.$(date +%s)"
-    sed -i "1i $line" "$f"
+    # Insert after the #%PAM-1.0 header (never line 1), and above the
+    # howdy line when present: fingerprint gets its window first, the
+    # IR camera only engages after the timeout.
+    if grep -q "$howdy_re" "$f"; then
+      sed -i "/$howdy_re/i $line" "$f"
+    elif head -1 "$f" | grep -q '^#%PAM-1.0'; then
+      sed -i "1a $line" "$f"
+    else
+      sed -i "1i $line" "$f"
+    fi
     echo "updated $f (backup: $f.bak.*)"
   fi
 done
 
 echo
-echo "Test in a new terminal: sudo -k; sudo true   (fingerprint, then password)"
+echo "Test in a new terminal: sudo -k; sudo true"
+echo "Order: fingerprint (5 s) -> IR face check (if howdy wired) -> password."
 echo "Verify the reader is visible first: fprintd-list \"\$USER\""
