@@ -1,0 +1,20 @@
+From: local working tree
+Subject: [PATCH] synatlsmoc: add 06cb:00d4 (Dynabook X40-J)
+
+The Dynabook X40-J sensor reports the same Tudor match-in-sensor
+protocol as the already supported IDs: firmware 10.1, provision state 3,
+advanced security. Add it to the ID table so libfprint claims it.
+
+No LED driver data for now: LED support is unverified on this sensor.
+
+diff --git i/libfprint/drivers/synatlsmoc/synatlsmoc.c w/libfprint/drivers/synatlsmoc/synatlsmoc.c
+--- i/libfprint/drivers/synatlsmoc/synatlsmoc.c
++++ w/libfprint/drivers/synatlsmoc/synatlsmoc.c
+@@ -131,6 +131,7 @@ static const FpIdEntry id_table[] = {
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00BE, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00C9, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D1, },
++    { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D4, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D6,
+       .driver_data = SYNATLSMOC_DRIVER_DATA_HAS_LED, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D8, },

@@ -152,3 +152,49 @@ The `0x14`/`0x15` requests match `synaTudorMiS/communication.h` and the
 `0x14` read the probe sends. The vendor driver loads WinUSB dynamically
 (`WINUSB.DLL` + `GetProcAddress`); the transport wrappers are
 `palWinUsbBulkWrite`/`palWinUsbBulkRead`/`palWinUsbReadInterruptData`.
+
+### 2026-12-09 - driver build + first sensor open (read-only)
+
+Cloned `vojtapl/libfprint` (the fork that already contains the mature
+`synatlsmoc` Tudor driver) and built only that driver:
+
+```
+meson setup builddir -Ddrivers=synatlsmoc -Dintrospection=false -Ddoc=false -Dgtk-examples=false
+ninja -C builddir
+```
+
+`glib2-devel` (for `glib-mkenums`) was the only missing build dependency.
+
+Added `06cb:00d4` to `id_table` in
+`libfprint/drivers/synatlsmoc/synatlsmoc.c` (kept as
+`patches/0001-synatlsmoc-add-06cb-00d4.patch`). The built library now lists
+`06cb:00d4 | Synaptics Tudor Match-In-Sensor`.
+
+To test the open path **without** sending PAIR, `pair()` was temporarily
+instrumented to fail (`patches/test-only-disable-pair.patch`). Running
+`examples/enroll` as root:
+
+| Step | Result |
+|------|--------|
+| context probe | `06cb:00d4` claimed by the `synatlsmoc` driver |
+| open state 3 | `GET_REMOTE_TLS_STATUS` command finished OK |
+| open state 6 | `GET_VERSION` finished OK |
+| open state 7 | `Pairing data in persistent storage are NULL` -> `Need to pair sensor` -> guarded failure |
+
+So the sensor is fully recognised and the read-only protocol works through the
+real driver. The only remaining step of `open` is PAIR.
+
+### Pairing decision (needs owner approval)
+
+`rev/FINDINGS.md` in the reference driver: a provisioned (state 3) sensor
+accepts a fresh PAIR whenever the host has no pairing data, and Windows relies
+on this. But re-pairing from Linux **replaces the Windows pairing on the
+sensor**. The Windows pairing data cannot be read from Linux (it is
+DPAPI-wrapped), so it cannot be backed up first. Whether existing Windows Hello
+enrollments survive a re-pair is an open question.
+
+Options:
+1. Leave Windows untouched (do not pair). Driver stops at open.
+2. Pair from Linux, accepting that Windows Hello must be re-set up afterwards
+   (Windows can re-pair). Needed to actually use the fingerprint reader on
+   Linux.
