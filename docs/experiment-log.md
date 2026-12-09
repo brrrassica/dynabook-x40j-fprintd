@@ -419,3 +419,20 @@ enroll via fprintd once (under the persisted pairing).
   Enrollments are additive as long as the pairing persists.
 - fprintd's ListEnrolledFingers reads only the file store (never opens the
   sensor); device-side listing happens on verify/identify.
+
+### 2026-12-09 - both prints verified through system fprintd
+
+- Right index: verify-match (twice, journal `FP1-20261209-7-9529EAF8-geralt`).
+- Left index (enrolled for another family member on geralt's account): first
+  template never matched (3x verify-no-match) - enrollment had many
+  retry-scan pushes, quality was poor. Re-enroll (`fprintd-enroll` needs
+  `printf 'y\n' |` to confirm overwrite) completed with far fewer retries and
+  then verified: `matched finger left-index-finger`.
+- Operational notes:
+  - fprintd-enroll prompts y/N when the finger already has a print; piping
+    `y` is required for scripts.
+  - Only one client can claim the device at a time (AlreadyInUse otherwise);
+    a CLI verify that exits auto-releases via disconnect.
+  - no-match on verify can mean wrong finger touched (e.g. an unenrolled
+    finger of the same hand) - always confirm which finger was used before
+    blaming the template.
