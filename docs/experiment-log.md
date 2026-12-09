@@ -219,3 +219,17 @@ The host partition is a tag/value container: tag 1 (4-byte version), tag 2
 
 This is the safety net for pairing: the Windows pairing data can be read out
 before a Linux PAIR overwrites it.
+
+### 2026-12-09 - vpasskey-btw compatibility checked, integration scaffolded
+
+Analysed `~/projects/vpasskey-btw` (TPM-backed virtual FIDO2 key approved by
+fingerprint). Its authenticator drives only standard `fprintd` interfaces
+(`net.reactivated.Fprint` D-Bus verify, plus an optional polkit prompt path
+that checks for `pam_fprintd.so` in `/etc/pam.d/polkit-1` auth lines). It is
+sensor-agnostic, so this project's deliverable (synatlsmoc + 06cb:00d4 +
+fprintd/PAM setup) is exactly its missing prerequisite - no changes needed
+there.
+
+- Analysis: `docs/integration-vpasskey.md` (checklist + coupling points).
+- Readiness checker: `scripts/vpasskey-compat.sh` (currently reports fprintd
+  not installed system-wide, TPM present, vpasskey checkout found).
