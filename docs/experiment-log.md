@@ -233,3 +233,46 @@ there.
 - Analysis: `docs/integration-vpasskey.md` (checklist + coupling points).
 - Readiness checker: `scripts/vpasskey-compat.sh` (currently reports fprintd
   not installed system-wide, TPM present, vpasskey checkout found).
+
+### 2026-12-09 - restore feasibility (STORAGE_PART_WRITE analysis)
+
+Question: can `captures/host-partition.bin` be written back safely?
+
+**Write primitive** (`pydrv/tudor/sensor/sensor.py:storage_write`):
+`STORAGE_PART_WRITE` (0x41), payload `struct.pack("<BBBHII", 0x41, part_id=2,
+param=0, 0xFFFF, offset, size)` followed by the raw data; the 6-byte reply
+carries the number of bytes written, which pydrv asserts equals `size`.
+`host_partition_write` writes the full 4096-byte partition at offset 0 - the
+same shape as our container.
+
+**Plaintext writes.** The pydrv `pair` command runs on an *uninitialized*
+sensor (no TLS session) and `host_partition_write_pairing_data` is a separate
+later command that also runs uninitialized. So the community tool performs
+0x41 writes with **no TLS session**, matching our plaintext 0x3e/0x40 reads.
+Windows sends 0x41 inside its init flow; the command format has no session
+field.
+
+**Container validity.** A byte-exact restore is a container whose sha256
+hashes all verify (already confirmed). Windows reads tag 2 with
+`getTagFromContainerWithHashes`; a hash mismatch would just mean "no pairing
+data" -> re-pair path.
+
+**Failure semantics are benign.** Per `rev/FINDINGS.md`: if the host
+partition is absent or hash-invalid, Windows treats it as unpaired data, and
+a state-3 sensor accepts a fresh PAIR - Windows re-pairs and rewrites the
+partition itself (`BackupPDtoSensor`). A bad restore degrades to Windows'
+normal recovery, not to a brick.
+
+**The one thing a restore cannot fix.** PAIR makes the sensor generate a new
+TLS identity (new device certificate in the reply). After a Linux PAIR the
+old Windows pairing data refers to the retired identity: Windows would fail
+the TLS handshake (bad_certificate -> 0xcc) and re-pair automatically. So the
+realistic cost of pairing from Linux is "Windows re-pairs / Windows Hello
+re-setup", which the backup cannot avoid - it restores the data, not the
+sensor identity. Conversely, the write path itself is low risk.
+
+**Remaining uncertainty.** Whether the sensor accepts a plaintext 0x41 has
+not been observed on this unit (only reads). The minimal non-destructive test
+is a byte-identical rewrite: write `captures/host-partition.bin` back
+unchanged, read it back, compare. Same data in, same data out; one extra
+flash write cycle is negligible.
