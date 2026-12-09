@@ -21,6 +21,38 @@ Conclusion: hardware is present and visible; no driver exists for it. Nothing
 was installed or modified, because installing `fprintd` alone cannot make the
 sensor work and PAM changes without an enrolled print would only weaken auth.
 
+## 2026-12-09 - read-only protocol probe (first contact)
+
+Tool: `tools/fp-probe.c` (libusb; source committed, binary gitignored). It
+only reads the TLS session status and sends `GET_VERSION` (0x01), a read-only
+command. Nothing was written to the sensor.
+
+| Step | Result |
+|------|--------|
+| vendor control request `0x14` (TLS status), 2 bytes | `00 00` - sensor is **not** in a TLS session |
+| `GET_VERSION` (0x01) via bulk OUT `0x01` / IN `0x81` | 38-byte reply, status `0x0000` |
+| firmware | **10.1** (`version_major` 10, `version_minor` 1) |
+| product id | `0x41` (`A`) |
+| `security` | `0xa10f` (bit 0 set = advanced security supported) |
+| `interface` | `0x00` (bit 3 clear; v136 Windows would run IPT provisioning) |
+| provision state | **3** (provisioned) |
+| firmware serial | `9978617c6f95` (differs from the USB iSerial `c716879959f6`) |
+
+Raw reply:
+
+```
+00 00 a2 df e6 5e c3 6a 31 00 0a 01 01 41 01 c1
+00 00 99 78 61 7c 6f 95 0f a1 00 00 00 00 01 00
+00 00 00 00 00 03
+```
+
+Interpretation: the device speaks the same command framing as `synaTudorMiS`
+(same 2-byte status header, same `GET_VERSION` layout, same control request
+`0x14`), and its firmware 10.1 is exactly what `synatlsmoc` accepts. It is
+already provisioned and reports advanced security, which is the best case for
+the ECC/TLS path. This makes `synaTudorMiS` a much stronger match than the
+earlier evidence suggested.
+
 ## Next experiments (in order)
 
 ### 1. Baseline "no devices" confirmation (low risk, needs sudo)

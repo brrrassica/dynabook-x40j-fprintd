@@ -4,3 +4,4 @@ build/
 work/
 *.db
 reference/
+tools/fp-probe
