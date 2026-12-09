@@ -379,3 +379,25 @@ Consequences:
 Plan: system integration - install the fork's libfprint (with the 00d4 ID),
 build+patch fprintd with the persistent-data patch, udev rules, PAM, then
 enroll via fprintd once (under the persisted pairing).
+
+### 2026-12-09 - system integration: libfprint + patched fprintd installed
+
+- The fork's `meson install` puts libfprint in `/usr/local/lib`
+  (libfprint-2.so.2, headers, .pc). Arch's ld cache doesn't include
+  /usr/local/lib by default; added `/etc/ld.so.conf.d/10-local-lib.conf`.
+- udev rules: the generated `70-libfprint-2.rules` is empty for this driver -
+  libfprint only emits udev rules for SPI (`FP_DEVICE_TYPE_UDEV`) devices.
+  USB devices need none; fprintd runs as root and opens the usbfs node
+  (`root:root 0660`) directly. The fprintd unit's `DeviceAllow=char-usb_device rw`
+  covers it.
+- fprintd cloned at `reference/fprintd` (HEAD ad7cebc, 2026-12-03, min
+  libfprint 1.94.9 = our version). The persistent-data patch applies cleanly
+  (`git apply` - device.c, file_storage.c/h, main.c, storage.h).
+- Built with `-Dtests=false`, installed (prefix /usr/local; D-Bus policy and
+  service land in /usr/share/dbus-1, unit in /usr/lib/systemd/system, polkit
+  action in /usr/share/polkit-1/actions). `pam_fprintd.so` symlinked from
+  /usr/local/lib/security to /usr/lib/security (PAM's module path on Arch).
+- Persistent-data storage location (patched file_storage.c):
+  `/var/lib/fprint/<persistent-data-dir>/<driver>/<device_id>`, 0600, atomic
+  write, saved on dispose + on `fpi-persistent-data` notify, loaded at
+  constructed().
