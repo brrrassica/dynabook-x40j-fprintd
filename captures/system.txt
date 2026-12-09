@@ -1,0 +1,15 @@
+# Host: toshiba-bomba  collected: 2026-12-09T12:23:54+07:00
+Linux toshiba-bomba 7.3.6-15-omarchy #1 SMP PREEMPT_DYNAMIC Tue, 08 Dec 2026 01:32:29 +0000 x86_64 GNU/Linux
+
+NAME="Omarchy"
+PRETTY_NAME="Omarchy"
+ID=omarchy
+ID_LIKE=arch
+BUILD_ID="4.6.0"
+VERSION_ID="4.6.0"
+ANSI_COLOR="38;2;158;206;106"
+HOME_URL="https://omarchy.org/"
+DOCUMENTATION_URL="https://learn.omacom.io/2/the-omarchy-manual"
+SUPPORT_URL="https://discord.gg/tXFUdasqhY"
+BUG_REPORT_URL="https://github.com/omacom/omarchy/issues"
+LOGO=omarchy
