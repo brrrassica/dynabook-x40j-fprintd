@@ -2,19 +2,22 @@
  * fp-probe - read-only probe for the Dynabook X40-J fingerprint sensor
  *            (Synaptics UWP WBDI, 06cb:00d4)
  *
- * It performs only two operations:
+ * It performs only read-only operations:
  *   1. vendor control request 0x14: read the sensor TLS session status
  *      (same request synaTudorMiS calls REQUEST_TLS_SESSION_STATUS);
- *   2. if the sensor is NOT in a TLS session, send VCSFW_CMD_GET_VERSION
- *      (0x01) over bulk OUT and print the bulk IN reply.
+ *   2. if the sensor is NOT in a TLS session, send read-only info commands
+ *      over bulk OUT and print the bulk IN replies:
+ *        GET_VERSION     (0x01)
+ *        GET_START_INFO  (0x19)   with --info
+ *        HW_INFO_GET     (0xaf)   with --info, types 0 and 1
  *
- * GET_VERSION is a read-only command. Nothing is written to the sensor and
- * no pairing, reset or bootloader command is ever sent. If the TLS status
- * cannot be read, or reports an established session, the tool stops without
- * sending anything on the bulk endpoints.
+ * Nothing is written to the sensor and no pairing, reset, capture or
+ * bootloader command is ever sent. If the TLS status cannot be read, or
+ * reports an established session, the tool stops without sending anything on
+ * the bulk endpoints.
  *
  * Build: make -C tools
- * Run:   sudo ./tools/fp-probe
+ * Run:   sudo ./tools/fp-probe [--info]
  */
 
 #include <errno.h>
@@ -33,6 +36,10 @@
 
 #define REQUEST_TLS_SESSION_STATUS 0x14
 #define CMD_GET_VERSION 0x01
+#define CMD_GET_START_INFO 0x19
+#define CMD_HW_INFO_GET 0xaf
+
+#define BULK_TIMEOUT_MS 2000
 
 static void hexdump(const uint8_t *buf, int len)
 {
@@ -57,6 +64,41 @@ static uint16_t rd_u16(const uint8_t *p)
    return (uint16_t)(p[0] | p[1] << 8);
 }
 
+/*
+ * Send one command and read one reply. Returns the reply length, or -1.
+ * The sensor protocol is one request -> one reply, with a 2-byte status
+ * header at the start of every reply.
+ */
+static int send_cmd(libusb_device_handle *dev, const uint8_t *cmd, int cmd_len,
+                    uint8_t *resp, int resp_len, const char *name)
+{
+   int sent = 0, got = 0, rc;
+
+   rc = libusb_bulk_transfer(dev, EP_OUT, (uint8_t *)cmd, cmd_len, &sent,
+                            BULK_TIMEOUT_MS);
+   if (rc < 0 || sent != cmd_len)
+   {
+      fprintf(stderr,
+              "%-16s send failed: %s (%d), sent %d/%d\n", name,
+              libusb_error_name(rc), rc, sent, cmd_len);
+      return -1;
+   }
+
+   memset(resp, 0, resp_len);
+   rc = libusb_bulk_transfer(dev, EP_IN, resp, resp_len, &got, BULK_TIMEOUT_MS);
+   if (rc < 0)
+   {
+      fprintf(stderr, "%-16s receive failed: %s (%d)\n", name,
+              libusb_error_name(rc), rc);
+      return -1;
+   }
+
+   printf("%-16s reply (%d bytes), status 0x%04x:\n", name, got,
+          got >= 2 ? rd_u16(resp) : 0xffff);
+   hexdump(resp, got);
+   return got;
+}
+
 /* Field order follows synaTudorMiS parse_get_version() (38-byte reply). */
 static void parse_get_version(const uint8_t *r, int len)
 {
@@ -66,7 +108,6 @@ static void parse_get_version(const uint8_t *r, int len)
       return;
    }
 
-   printf("  status         : 0x%04x\n", rd_u16(r));
    printf("  build time     : %" PRIu32 "\n", rd_u32(r + 2));
    printf("  build number   : %" PRIu32 "\n", rd_u32(r + 6));
    printf("  firmware       : %u.%u\n", r[10], r[11]);
@@ -87,14 +128,40 @@ static void parse_get_version(const uint8_t *r, int len)
    printf("  provision state: %u\n", r[37] & 0x0f);
 }
 
-int main(void)
+/* Layout from synaTudorMiS pydrv print_start_info() (0x44-byte reply). */
+static void parse_start_info(const uint8_t *r, int len)
+{
+   if (len < 0x44)
+   {
+      printf("Reply is shorter than 0x44 bytes; not parsing.\n");
+      return;
+   }
+
+   printf("  start type     : 0x%02x\n", r[2]);
+   printf("  reset type     : 0x%02x\n", r[3]);
+   printf("  start code     : 0x%08x\n", rd_u32(r + 4));
+   printf("  sanity panic   : 0x%08x\n", rd_u32(r + 8));
+   printf("  sanity code    : 0x%08x\n", rd_u32(r + 12));
+   for (int i = 0; i < 13; i++)
+      printf("  reset nvinfo[%02d]: 0x%08x\n", i, rd_u32(r + 16 + 4 * i));
+}
+
+int main(int argc, char **argv)
 {
    libusb_context *ctx = NULL;
    libusb_device_handle *dev = NULL;
-   int rc, got;
-   int ret = EXIT_FAILURE;
+   int rc, ret = EXIT_FAILURE, info = 0;
    uint8_t tls[2] = {0, 0};
-   uint8_t resp[64];
+   uint8_t resp[128];
+   int got;
+
+   if (argc > 1 && strcmp(argv[1], "--info") == 0)
+      info = 1;
+   else if (argc > 1)
+   {
+      fprintf(stderr, "usage: %s [--info]\n", argv[0]);
+      return EXIT_FAILURE;
+   }
 
    rc = libusb_init(&ctx);
    if (rc < 0)
@@ -132,43 +199,44 @@ int main(void)
       goto out_release;
    }
    printf("TLS status reply (%d bytes): %02x %02x -> sensor %s\n", rc, tls[0],
-          tls[1],
-          tls[0] ? "IS in a TLS session" : "is NOT in a TLS session");
+          tls[1], tls[0] ? "IS in a TLS session" : "is NOT in a TLS session");
 
    if (tls[0] != 0)
    {
       fprintf(stderr,
-              "Refusing to send GET_VERSION while the sensor is in a TLS "
+              "Refusing to send commands while the sensor is in a TLS "
               "session.\n");
       goto out_release;
    }
 
-   /* 2. GET_VERSION: read-only. */
+   /* 2. Read-only info commands. */
    {
       uint8_t cmd = CMD_GET_VERSION;
-      int sent = 0;
-      rc = libusb_bulk_transfer(dev, EP_OUT, &cmd, 1, &sent, 2000);
-      if (rc < 0 || sent != 1)
-      {
-         fprintf(stderr, "GET_VERSION send failed: %s (%d), sent %d\n",
-                 libusb_error_name(rc), rc, sent);
+      got = send_cmd(dev, &cmd, 1, resp, 38, "GET_VERSION");
+      if (got < 0)
          goto out_release;
+      parse_get_version(resp, got);
+   }
+
+   if (info)
+   {
+      uint8_t cmd = CMD_GET_START_INFO;
+      got = send_cmd(dev, &cmd, 1, resp, 0x44, "GET_START_INFO");
+      if (got < 0)
+         goto out_release;
+      parse_start_info(resp, got);
+
+      for (uint32_t type = 0; type <= 1; type++)
+      {
+         uint8_t hw[5] = {CMD_HW_INFO_GET, 0, 0, 0, 0};
+         int want = type == 0 ? 18 : 10;
+         hw[1] = (uint8_t)type;
+         got = send_cmd(dev, hw, sizeof(hw), resp, want, "HW_INFO_GET");
+         if (got < 0)
+            goto out_release;
       }
    }
 
-   memset(resp, 0, sizeof(resp));
-   got = 0;
-   rc = libusb_bulk_transfer(dev, EP_IN, resp, sizeof(resp), &got, 2000);
-   if (rc < 0)
-   {
-      fprintf(stderr, "GET_VERSION receive failed: %s (%d)\n",
-              libusb_error_name(rc), rc);
-      goto out_release;
-   }
-
-   printf("GET_VERSION reply (%d bytes):\n", got);
-   hexdump(resp, got);
-   parse_get_version(resp, got);
    ret = EXIT_SUCCESS;
 
 out_release:

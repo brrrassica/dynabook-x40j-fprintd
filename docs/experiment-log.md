@@ -53,6 +53,34 @@ already provisioned and reports advanced security, which is the best case for
 the ECC/TLS path. This makes `synaTudorMiS` a much stronger match than the
 earlier evidence suggested.
 
+### More read-only info commands
+
+`tools/fp-probe --info` additionally sends `GET_START_INFO` (0x19) and
+`HW_INFO_GET` (0xaf, types 0 and 1), all read-only.
+
+| Command | Result |
+|---------|--------|
+| `GET_START_INFO` | status 0; start type `0x02`, reset type `0x00`, start code `0x10010021`, 13 reset-nvinfo words |
+| `HW_INFO_GET` type 0 | status 0, 18 bytes, all fields `0xff` (not populated) |
+| `HW_INFO_GET` type 1 | status 0, sbl hash `0xb63deb5f`, status byte `0x01` |
+
+The SBL hash `0xb63deb5f` is the first entry of `SBL_RECOVERY_HASHES` in
+`synaTudorMiS/pydrv/tudor/sensor/sensor.py`, i.e. the sensor bootloader is a
+known recovery build.
+
+### Vendor driver build
+
+The Windows driver package the owner downloaded
+(`Synaptics-FORCED-10x64-Toshiba_6.0.26.1125_00D4-drp.zip`) contains build
+**125** (`synaWudfBioUsb125.dll`, 6.0.26.1125, INF `synaWudfBioUsbUwp.inf`
+listing only `USB\VID_06CB&PID_00D4`). Details and hashes are in
+[vendor-driver.md](vendor-driver.md). The archive was extracted under
+`reference/vendor/` and deleted afterwards.
+
+A quick scan of the DLL's sensor public key table found the libfprint
+`10.1` key at file offset `0x171976`, with entries for fw `10.1` and `10.2`
+(stride `0x103`), so build 125 supports this sensor's firmware generation.
+
 ## Next experiments (in order)
 
 ### 1. Baseline "no devices" confirmation (low risk, needs sudo)
