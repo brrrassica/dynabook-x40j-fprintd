@@ -276,3 +276,36 @@ not been observed on this unit (only reads). The minimal non-destructive test
 is a byte-identical rewrite: write `captures/host-partition.bin` back
 unchanged, read it back, compare. Same data in, same data out; one extra
 flash write cycle is negligible.
+
+### 2026-12-09 - rewrite test result: plaintext writes are DENIED (0x0404)
+
+Owner approved a byte-identical rewrite test. `tools/fp-probe
+--restore-test captures/host-partition.bin` (new mode):
+
+1. pre-check: re-read the partition, abort unless it matches the backup
+   byte-for-byte;
+2. `STORAGE_PART_WRITE` (0x41) with the exact 4096 backup bytes;
+3. read back and compare.
+
+Result (two runs, both clean):
+
+- pre-check passed both times (the first denial changed nothing);
+- the write was **denied**: the sensor replied with only 2 bytes,
+  status `0x0404` = `VCS_RESULT_GEN_OPERATION_DENIED` instead of the
+  6-byte status+count reply pydrv expects;
+- read-back confirmed the content unchanged.
+
+Conclusions:
+
+- **Reads (0x3e/0x40) are allowed in plaintext; writes (0x41) are
+  TLS-gated.** On a provisioned sensor the firmware refuses storage writes
+  without a session. Windows also only writes over TLS, so this is consistent
+  behaviour, not a fault.
+- The restore path can therefore only be exercised **after** a Linux PAIR,
+  over the new TLS session - and even then, whether the sensor accepts host
+  partition writes from the session is untested.
+- Practical meaning of the backup: it is a *data* copy, but the sensor's TLS
+  identity changes on PAIR regardless. The realistic Windows-side recovery
+  remains Windows' own re-pair flow (state-3 sensors accept a fresh PAIR and
+  `BackupPDtoSensor` rewrites the partition). The backup remains useful as a
+  reference copy of the old pairing container.

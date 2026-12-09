@@ -39,12 +39,17 @@
 #define CMD_GET_START_INFO 0x19
 #define CMD_STORAGE_INFO_GET 0x3e
 #define CMD_STORAGE_PART_READ 0x40
+#define CMD_STORAGE_PART_WRITE 0x41
 #define CMD_HW_INFO_GET 0xaf
 
 #define STORAGE_PART_ID_HOST 2
 #define HOST_PARTITION_SIZE 0x1000
 
 #define BULK_TIMEOUT_MS 2000
+
+/* The device may only be touched with read-only commands unless a mode is
+ * explicitly given that was approved by the owner. STORAGE_PART_WRITE is the
+ * exception and must stay byte-exact (same data read back). */
 
 static void hexdump(const uint8_t *buf, int len)
 {
@@ -104,6 +109,21 @@ static int send_cmd(libusb_device_handle *dev, const uint8_t *cmd, int cmd_len,
    return got;
 }
 
+/*
+ * Read the whole host partition (part 2) into resp (needs 8 + 0x1000 bytes).
+ * Returns the reply length, or -1.
+ */
+static int host_part_read(libusb_device_handle *dev, uint8_t *resp)
+{
+   uint8_t msg[13] = {CMD_STORAGE_PART_READ, STORAGE_PART_ID_HOST, 0,
+                      0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0};
+   uint32_t off = 0, size = HOST_PARTITION_SIZE;
+   memcpy(msg + 5, &off, 4);
+   memcpy(msg + 9, &size, 4);
+   return send_cmd(dev, msg, sizeof(msg), resp, 8 + HOST_PARTITION_SIZE,
+                   "STORAGE_PART_READ");
+}
+
 /* Field order follows synaTudorMiS parse_get_version() (38-byte reply). */
 static void parse_get_version(const uint8_t *r, int len)
 {
@@ -157,6 +177,7 @@ int main(int argc, char **argv)
    libusb_device_handle *dev = NULL;
    int rc, ret = EXIT_FAILURE, info = 0;
    const char *storage_out = NULL;
+   const char *restore_file = NULL;
    uint8_t tls[2] = {0, 0};
    uint8_t resp[8192];
    int got;
@@ -165,9 +186,13 @@ int main(int argc, char **argv)
       info = 1;
    else if (argc > 2 && strcmp(argv[1], "--storage") == 0)
       storage_out = argv[2];
+   else if (argc > 2 && strcmp(argv[1], "--restore-test") == 0)
+      restore_file = argv[2];
    else
    {
-      fprintf(stderr, "usage: %s [--info | --storage OUTFILE]\n", argv[0]);
+      fprintf(stderr,
+              "usage: %s [--info | --storage OUTFILE | --restore-test FILE]\n",
+              argv[0]);
       return EXIT_FAILURE;
    }
 
@@ -265,13 +290,7 @@ int main(int argc, char **argv)
 
       /* Host partition (part 2). This is where pairing data is stored. */
       {
-         uint8_t msg[13] = {CMD_STORAGE_PART_READ, STORAGE_PART_ID_HOST, 0,
-                            0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0};
-         uint32_t off = 0, size = HOST_PARTITION_SIZE;
-         memcpy(msg + 5, &off, 4);
-         memcpy(msg + 9, &size, 4);
-         got = send_cmd(dev, msg, sizeof(msg), resp, 8 + HOST_PARTITION_SIZE,
-                        "STORAGE_PART_READ");
+         got = host_part_read(dev, resp);
          if (got < 8)
             goto out_release;
          uint32_t data_size = rd_u32(resp + 2);
@@ -288,6 +307,84 @@ int main(int argc, char **argv)
          fwrite(resp + 8, 1, to_write, f);
          fclose(f);
          printf("  wrote %u bytes to %s\n", to_write, storage_out);
+      }
+   }
+
+   /* Byte-identical rewrite test (owner-approved). Proves the sensor accepts
+    * a plaintext STORAGE_PART_WRITE without changing any content. */
+   if (restore_file)
+   {
+      uint8_t backup[HOST_PARTITION_SIZE];
+      FILE *f = fopen(restore_file, "rb");
+      if (!f)
+      {
+         fprintf(stderr, "cannot open %s: %s\n", restore_file, strerror(errno));
+         goto out_release;
+      }
+      size_t n = fread(backup, 1, sizeof(backup), f);
+      fclose(f);
+      if (n != sizeof(backup))
+      {
+         fprintf(stderr, "%s: expected %d bytes, got %zu\n", restore_file,
+                 (int)sizeof(backup), n);
+         goto out_release;
+      }
+
+      /* 1. Current content must equal the backup, so the write can never
+       *    replace newer data with an old image. */
+      got = host_part_read(dev, resp);
+      if (got < 8)
+         goto out_release;
+      if (rd_u32(resp + 2) != HOST_PARTITION_SIZE ||
+          (uint32_t)(got - 8) < HOST_PARTITION_SIZE ||
+          memcmp(resp + 8, backup, HOST_PARTITION_SIZE) != 0)
+      {
+         fprintf(stderr,
+                 "current partition content DIFFERS from %s; refusing to "
+                 "write.\nRun --storage to refresh the backup first.\n",
+                 restore_file);
+         goto out_release;
+      }
+      printf("pre-check: current partition matches %s byte-for-byte\n",
+             restore_file);
+
+      /* 2. Write the identical bytes back. Reply: status + u32 count. */
+      {
+         uint8_t wmsg[13 + HOST_PARTITION_SIZE] = {CMD_STORAGE_PART_WRITE,
+                                                   STORAGE_PART_ID_HOST, 0,
+                                                   0xff, 0xff, 0, 0, 0, 0, 0,
+                                                   0, 0, 0};
+         uint32_t off = 0, size = HOST_PARTITION_SIZE;
+         memcpy(wmsg + 5, &off, 4);
+         memcpy(wmsg + 9, &size, 4);
+         memcpy(wmsg + 13, backup, HOST_PARTITION_SIZE);
+         got = send_cmd(dev, wmsg, sizeof(wmsg), resp, 6,
+                        "STORAGE_PART_WRITE");
+         if (got < 6)
+            goto out_release;
+         uint32_t written = rd_u32(resp + 2);
+         printf("  sensor reports %u bytes written (expect %u)\n", written,
+                (unsigned)HOST_PARTITION_SIZE);
+         if (written != HOST_PARTITION_SIZE)
+         {
+            fprintf(stderr, "write count mismatch; NOT verifying further.\n");
+            goto out_release;
+         }
+      }
+
+      /* 3. Read back and compare byte-for-byte. */
+      got = host_part_read(dev, resp);
+      if (got < 8 || (uint32_t)(got - 8) < HOST_PARTITION_SIZE)
+         goto out_release;
+      if (memcmp(resp + 8, backup, HOST_PARTITION_SIZE) == 0)
+         printf("read-back: partition matches %s byte-for-byte - restore "
+                "path VERIFIED\n",
+                restore_file);
+      else
+      {
+         fprintf(stderr, "read-back MISMATCH - investigate before any "
+                         "further write!\n");
+         goto out_release;
       }
    }
 
