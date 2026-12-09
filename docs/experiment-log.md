@@ -401,3 +401,21 @@ enroll via fprintd once (under the persisted pairing).
   `/var/lib/fprint/<persistent-data-dir>/<driver>/<device_id>`, 0600, atomic
   write, saved on dispose + on `fpi-persistent-data` notify, loaded at
   constructed().
+
+### 2026-12-09 - fprintd enrollment; persistence verified end-to-end
+
+- `fprintd-enroll -f right-index-finger geralt` completed (exit 0). The
+  daemon paired (no persistent data existed yet) and the patched fprintd
+  **saved the pairing** to `/var/lib/fprint/0-persistent/synatlsmoc/0`
+  (1082 B, 0600) via the `fpi-persistent-data` notify hook. Print record:
+  `/var/lib/fprint/geralt/synatlsmoc/0/7` (finger 7 = right index).
+- Daemon restart test: after `systemctl restart fprintd`, the next open
+  showed **no "Need to pair sensor"** - the persisted pairing loaded and the
+  session went straight to TLS. Persistence works across daemon restarts.
+- Second enrollment for another person (left index, finger 2) under the same
+  account ran with **no re-pair**: persistent-data file unchanged (same
+  timestamp), and both prints coexist in the sensor DB:
+  `/var/lib/fprint/geralt/synatlsmoc/0/{2,7}` (176 B each).
+  Enrollments are additive as long as the pairing persists.
+- fprintd's ListEnrolledFingers reads only the file store (never opens the
+  sensor); device-side listing happens on verify/identify.
