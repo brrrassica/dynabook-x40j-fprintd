@@ -330,3 +330,26 @@ Without that patch every fprintd restart re-pairs (the sensor accepts a fresh
 PAIR each time), which is wasteful at best and may invalidate sensor-side
 enrollments tied to the old pairing. The patched fprintd is required for the
 system integration phase.
+
+### 2026-12-09 - PAIR + TLS + enrollment succeeded on hardware
+
+With the owner-approved PAIR (guard removed, rebuilt), `examples/enroll`
+(right index) completed end-to-end:
+
+| Step | Result |
+|------|--------|
+| Open state 7 (`OPEN_SEND_PAIR`) | Cmd completed - sensor accepted a fresh PAIR |
+| states 8/9 (sensor certificate) | verified against the built-in fw-10.1 key |
+| states 10/11 (TLS establish) | handshake succeeded |
+| state 12 (save pairing data) | in-memory only (examples do not persist) |
+| enroll | 10 scans accepted; `Print for finger FP_FINGER_RIGHT_INDEX enrolled`; exit 0 |
+
+The old Windows pairing is now replaced by a Linux-generated pairing. The
+sensor-side host partition still holds the stale Windows container (writes
+are TLS-gated); per FINDINGS Windows will re-pair on its next boot.
+
+Next question under test: does the enrollment survive a re-pair? The verify
+example re-opens (re-pairs, since examples never persist pairing data) and
+matches against the just-enrolled finger. Outcome decides how urgently the
+fprintd persistent-data patch (`patches/fprintd-load-store-persistent-data-from-device.patch`)
+is needed.
