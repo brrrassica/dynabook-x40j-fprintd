@@ -29,6 +29,15 @@ if ! pacman -Q fprintd >/dev/null 2>&1; then
   echo "warning: fprintd is not installed" >&2
 fi
 
+# Arch ships polkit's PAM stack in /usr/lib/pam.d/polkit-1 (package-owned).
+# PAM reads /etc/pam.d first, so materialize it there before prepending.
+polkit_file=/etc/pam.d/polkit-1
+if [[ $mode != dry-run && ! -e $polkit_file && -e /usr/lib/pam.d/polkit-1 ]]; then
+  mkdir -p /etc/pam.d
+  cp -a /usr/lib/pam.d/polkit-1 "$polkit_file"
+  echo "copied /usr/lib/pam.d/polkit-1 -> $polkit_file (PAM reads /etc/pam.d first)"
+fi
+
 for f in "${files[@]}"; do
   [[ -e $f ]] || { echo "skip: $f does not exist"; continue; }
 
