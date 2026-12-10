@@ -40,9 +40,30 @@ really want the template tied to root).
 
 ## PAM configuration
 
-On this laptop the `dynabook-x40j-howdy` installer owns the combined
-stack in `/etc/pam.d/sudo` and `/etc/pam.d/omarchy-lock-password`:
-fingerprint first (5 s window), IR face check second, password last.
+### The combined stack on this laptop (fingerprint + face + password)
+
+This machine runs both biometrics: the fingerprint reader (this repo)
+and the IR camera face check
+([dynabook-x40j-howdy](https://github.com/brrrassica/dynabook-x40j-howdy)).
+The howdy installer owns the combined stack in `/etc/pam.d/sudo` and
+`/etc/pam.d/omarchy-lock-password`; the decided authentication flow:
+
+```text
+1. fingerprint   pam_fprintd.so max-tries=1 timeout=5
+                 ├─ touch within 5 s → authenticated, camera never engages
+                 └─ window expires without a match → fall through
+2. IR face check howdy's pam.py (emitter strobes, camera streams while scanning)
+                 ├─ face matched → authenticated
+                 └─ no match / timeout / no camera → fall through
+3. password      always available as the last resort
+```
+
+All biometric lines are `sufficient`: the first success wins and skips
+the rest. The 5 s window works because this fork's `pam_fprintd.c`
+sets `MIN_TIMEOUT 1` (upstream clamps `timeout=` at 10). Both
+installers insert/normalize the same lines, so re-running either
+converges on this stack.
+
 `scripts/pam-fingerprint.sh` inserts/normalizes its line to match; run
 it after (re-)running the howdy installer if it ever falls out of sync.
 
@@ -110,12 +131,17 @@ that drives the sensor or replays a captured fingerprint conversation
 keep the password prompt as a fallback, do not use `pam_fprintd` as the only
 `auth` line, and consider limiting it to lock screen/login rather than sudo.
 
+The combined stack with howdy follows this posture: both biometrics are
+`sufficient` (first success wins) and the password line always remains as
+the last resort. See the flow diagram under
+[PAM configuration](#the-combined-stack-on-this-laptop-fingerprint--face--password).
+
 ## Debugging
 
 ```bash
 # fprintd in the foreground with full logging
 sudo systemctl stop fprintd
-sudo G_MESSAGES_DEBUG=all /usr/lib/fprintd -t
+sudo G_MESSAGES_DEBUG=all /usr/local/libexec/fprintd -t
 
 # in another terminal
 fprintd-list "$USER"

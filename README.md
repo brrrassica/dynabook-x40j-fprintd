@@ -70,7 +70,8 @@ docs/
 scripts/
   probe-hardware.sh    re-collect the hardware captures
   check-fprintd.sh     inspect fprintd state and device visibility
-  pam-fingerprint.sh   dry-run/apply PAM entries for sudo + polkit (backed up)
+  pam-fingerprint.sh   dry-run/apply PAM entries for sudo + polkit
+                       (5 s window, howdy-aware insertion; backed up)
 captures/
   lsusb-06cb-00d4.txt  full USB descriptor dump
   udevadm-06cb-00d4.txt
@@ -102,6 +103,37 @@ It installs `libfprint-git` + `fprintd`, enrolls a finger, and then calls
 `omarchy-apply-fingerprint-pam` (sudo + polkit) and `omarchy-apply-lock`
 (lock screen). It detects this sensor, but enrollment will fail until a
 driver supports it.
+
+## Authentication flow on this laptop (with the IR face camera)
+
+The machine also runs the other biometric — the Windows Hello IR camera
+with face recognition, set up by
+[dynabook-x40j-howdy](https://github.com/brrrassica/dynabook-x40j-howdy).
+The two are wired into one combined PAM stack for `sudo` and the lock
+screen, with **fingerprint taking precedence**:
+
+```text
+1. fingerprint   pam_fprintd.so max-tries=1 timeout=5
+                 ├─ touch within 5 s → authenticated, camera never engages
+                 └─ window expires without a match → fall through
+2. IR face check howdy's pam.py (emitter strobes, camera streams while scanning)
+                 ├─ face matched → authenticated
+                 └─ no match / timeout / no camera → fall through
+3. password      always available as the last resort
+```
+
+Notes:
+
+* The 5 s window is honored because this fork's `pam_fprintd.c` sets
+  `MIN_TIMEOUT 1` (upstream clamps `timeout=` at 10).
+* Both biometric lines are `sufficient`: the first success wins. The
+  camera + emitter never run while the fingerprint window is open.
+* The howdy installer owns the combined stack in `/etc/pam.d/sudo` and
+  `/etc/pam.d/omarchy-lock-password`; `scripts/pam-fingerprint.sh`
+  inserts/normalizes the same fingerprint line (above the howdy line,
+  below the `#%PAM-1.0` header), so re-running either installer
+  converges on the same stack. Details:
+  [fprintd-and-pam.md](docs/fprintd-and-pam.md).
 
 ## Security notes (read before enabling)
 
