@@ -75,6 +75,14 @@ with raw results live in the individual documents — start here:
 Upstream tracking issue for this sensor:
 [Popax21/synaTudor#53](https://github.com/Popax21/synaTudor/issues/53).
 
+## License
+
+[MIT](LICENSE) — patches, scripts, tools and docs. The upstream projects
+this work builds on keep their own licenses
+(`libfprint`/`fprintd`: LGPL; `synaTudorMiS`: MIT). No vendor binaries
+are included or executed; the vendor Windows driver is used only as a
+specification reference.
+
 ## Security notes
 
 - Fingerprint auth for `sudo`/polkit is convenient but weaker than a

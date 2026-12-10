@@ -52,3 +52,10 @@ Binary captures containing pairing data (`captures/*.bin`, the
   [`patches/0001-synatlsmoc-add-06cb-00d4.patch`](https://github.com/brrrassica/dynabook-x40j-fprintd/blob/main/patches/0001-synatlsmoc-add-06cb-00d4.patch)
 - Tracking issue for this sensor upstream:
   [Popax21/synaTudor#53](https://github.com/Popax21/synaTudor/issues/53)
+
+## License
+
+[MIT](https://github.com/brrrassica/dynabook-x40j-fprintd/blob/main/LICENSE)
+for this repo's patches, scripts, tools and docs. Upstream bases keep
+their own licenses (libfprint/fprintd: LGPL; synaTudorMiS: MIT). No
+vendor binaries are committed or executed.
