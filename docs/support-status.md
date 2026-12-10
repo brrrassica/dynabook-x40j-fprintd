@@ -63,6 +63,11 @@ Upstream talks to supported Synaptics devices through its own synaptics driver
 
 ## Bottom line
 
+*(2026-12-09 update: the "next step" below has since been done — see
+[experiment-log.md](experiment-log.md) and [how.md](how.md) for the
+working result. The survey above remains accurate for stock/upstream
+packages.)*
+
 There is no drop-in package that makes this sensor work today. The ID is known
 to the community (Dynabook issue on synaTudor), the hardware is a Synaptics
 match-on-chip/UWP-WBDI reader, and the closest working code base is

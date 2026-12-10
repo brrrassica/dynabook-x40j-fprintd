@@ -71,9 +71,9 @@ prerequisite. Nothing in `vpasskey-btw` needs to change.
 
 ## Integration checklist (for after pairing + enrollment)
 
-- [ ] `./scripts/check-fprintd.sh` clean: device visible, finger enrolled.
-- [ ] `./scripts/pam-fingerprint.sh --apply` (sudo + polkit stacks).
-- [ ] `fprintd-verify` succeeds with the enrolled finger.
+- [x] `./scripts/check-fprintd.sh` clean: device visible, finger enrolled.
+- [x] `./scripts/pam-fingerprint.sh --apply` (sudo + polkit stacks).
+- [x] `fprintd-verify` succeeds with the enrolled finger.
 - [ ] Install `vpasskey-btw` (`./install.sh` in its repo).
 - [ ] `./verify.sh --prompt` reports the polkit/fingerprint backend.
 - [ ] `./verify.sh --bio` completes with two scans.

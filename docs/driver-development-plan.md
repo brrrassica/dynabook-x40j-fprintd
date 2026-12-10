@@ -1,6 +1,10 @@
 # Driver development plan
 
-Status: planning. One commit per phase; each phase must leave the repo in a
+Status: **completed** — the end state is described in
+[how.md](how.md); the chronological record is
+[experiment-log.md](experiment-log.md). Kept for the decision trail.
+
+One commit per phase; each phase must leave the repo in a
 state that can be rolled back independently.
 
 ## What kind of driver this is
