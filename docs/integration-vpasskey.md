@@ -32,10 +32,10 @@ prerequisite. Nothing in `vpasskey-btw` needs to change.
 
 | Requirement | Provided by | Status |
 |---|---|---|
-| Fingerprint reader usable by `fprintd` | libfprint `synatlsmoc` + `06cb:00d4` ID | driver works up to PAIR |
-| At least one finger enrolled | `fprintd-enroll` after pairing | blocked on PAIR approval |
-| `fprintd` system service reachable | planned system integration | pending |
-| `pam_fprintd.so` in `/etc/pam.d/polkit-1` (optional, nicer prompt) | `scripts/pam-fingerprint.sh` (covers sudo + polkit) | pending |
+| Fingerprint reader usable by `fprintd` | libfprint `synatlsmoc` + `06cb:00d4` ID | ✅ driver + system integration |
+| At least one finger enrolled | `fprintd-enroll` after pairing | ✅ two fingers enrolled, verified |
+| `fprintd` system service reachable | planned system integration | ✅ built into `/usr/local`, socket/dbus-activated |
+| `pam_fprintd.so` in `/etc/pam.d/polkit-1` (optional, nicer prompt) | `scripts/pam-fingerprint.sh` (covers sudo + polkit) | ✅ applied |
 | TPM 2.0 | independent of this project | present on the X40-J |
 | Native browser (no snap/flatpak) | user environment | n/a |
 
@@ -74,7 +74,23 @@ prerequisite. Nothing in `vpasskey-btw` needs to change.
 - [x] `./scripts/check-fprintd.sh` clean: device visible, finger enrolled.
 - [x] `./scripts/pam-fingerprint.sh --apply` (sudo + polkit stacks).
 - [x] `fprintd-verify` succeeds with the enrolled finger.
-- [ ] Install `vpasskey-btw` (`./install.sh` in its repo).
-- [ ] `./verify.sh --prompt` reports the polkit/fingerprint backend.
-- [ ] `./verify.sh --bio` completes with two scans.
-- [ ] Register a passkey on webauthn.io and authenticate.
+- [x] Install `vpasskey-btw` (`./install.sh` in its repo) — done
+  2026-12-10: `passkey-tpm` 0.1.0-brrr3, broker + agent active, polkit
+  prompt backend selected, virtual key at `/dev/hidraw3`.
+- [x] `./verify.sh --prompt` reports the polkit/fingerprint backend.
+- [ ] `./verify.sh --bio` completes with two scans (user-run; both
+  enrolled fingers belong to humans, not the test harness).
+- [ ] Register a passkey on webauthn.io and authenticate (browser test,
+  user-run).
+
+Installation notes from this machine:
+
+- The installer needs `cargo`; install `rust` first (its INSTALL.md
+  claims the toolchain is fetched automatically — it is not).
+- The broker `passkey-tpm-uvd.service` is not enabled by the installer;
+  `sudo systemctl enable --now passkey-tpm-uvd` avoids the D-Bus
+  cold-start on the first passkey request.
+- `passkey-doctor.sh`'s `fprintd not found` line is PATH-only: the
+  doctor's `have()` check needs the CLIs on PATH; this repo installs
+  them into `/usr/local/bin` (see the lock-screen symlink note in
+  [use.md](use.md)).

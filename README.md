@@ -8,9 +8,12 @@ proprietary blobs executed.
 
 This is the fingerprint half of the X40-J biometric setup; the other
 half (IR face recognition) is
-[dynabook-x40j-howdy](https://github.com/brrrassica/dynabook-x40j-howdy).
-When both are installed, the finger gets a 5-second window first and
-the camera only engages after it expires.
+[dynabook-x40j-howdy](https://github.com/brrrassica/dynabook-x40j-howdy),
+and [vpasskey-btw](https://github.com/brrrassica/vpasskey-btw) builds
+on both to turn the laptop into a TPM-backed FIDO2 passkey whose
+prompts are approved by a fingerprint scan. When howdy is installed,
+the finger gets a 5-second window first and the camera only engages
+after it expires.
 
 **Working on this machine:**
 
@@ -74,6 +77,47 @@ with raw results live in the individual documents — start here:
 
 Upstream tracking issue for this sensor:
 [Popax21/synaTudor#53](https://github.com/Popax21/synaTudor/issues/53).
+
+## Help needed: other sensors
+
+Everything here was developed and verified on exactly one device: the
+`06cb:00d4` Synaptics Tudor match-in-sensor in a Dynabook Portégé
+X40-J. The `synatlsmoc` driver in libfprint upstream has a device
+allow-list, so **other Tudor-family IDs (`06cb:00xx` variants) are
+unsupported by default** — but the protocol work suggests many of them
+differ only in details, not in kind.
+
+Reports and patches for other sensors are very welcome:
+
+- **Does your ID work already?** Check
+  [libfprint's supported devices](https://fprint.freedesktop.org/supported-devices.html)
+  first; if your ID is listed, you do not need this repo.
+- **Nearby IDs (`06cb:00d3`, `00d5`, `00d7`, `00e0`, …):** run the
+  read-only probe and share the output — no driver changes needed:
+  ```sh
+  make -C tools            # builds fp-probe (needs libusb-1.0 + pkg-config)
+  sudo tools/fp-probe --info   # read-only: GET_VERSION / START_INFO / HW_INFO
+  ```
+  The reply's `version_major/minor`, product id and provision state
+  (see [docs/experiment-log.md](docs/experiment-log.md) for how to
+  read them) tell us whether your sensor speaks the same firmware
+  generation. Attach the output to a
+  [new issue](https://github.com/brrrassica/dynabook-x40j-fprintd/issues/new).
+- **Trying the driver on your ID** (at your own risk; it is a USB
+  sensor, the driver is userspace, and nothing here flashes firmware):
+  add your USB ID to the `synatlsmoc` allow-list in
+  [`patches/0001-synatlsmoc-add-06cb-00d4.patch`](patches/0001-synatlsmoc-add-06cb-00d4.patch),
+  rebuild per [docs/install.md](docs/install.md), and report how far
+  PAIR → TLS → enroll → verify gets. A successful pairing backup from
+  `captures/` tooling is gold for the next person.
+- **Known unknowns** we would love data on: which provision states
+  actually pair successfully, whether non-`0x41` product ids need
+  different TLS handling, and whether the match-in-sensor template DB
+  layout varies across firmware versions.
+
+Never share your pairing secret
+(`/var/lib/fprint/0-persistent/...`) or fingerprint images publicly —
+the probe output above contains none of those.
 
 ## License
 

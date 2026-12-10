@@ -56,10 +56,38 @@ a few minutes; `sudo -k` forces a fresh prompt.
 
 ## Lock screen
 
-The fingerprint line for the Omarchy lock screen is owned by the howdy
-project's combined stack (see below); `omarchy setup security
-fingerprint` can also wire it. If you only want fingerprint there, the
-line is the same as sudo's, in `/etc/pam.d/omarchy-lock-password`.
+The Omarchy lock shell uses **two separate PAM services**:
+
+- `/etc/pam.d/omarchy-lock-password` — what you type into. The howdy
+  project's combined stack lives here (fingerprint 5 s window → face →
+  password), so a touch within the window unlocks without a password.
+- `/etc/pam.d/omarchy-lock-fingerprint` — the swipe path the shell
+  shows when it believes a sensor is present. Created by
+  `sudo omarchy-apply-lock`.
+
+**Gotcha on this machine:** `omarchy-apply-lock` probes the hardcoded
+path `/usr/bin/fprintd-list` to decide whether fingers are enrolled.
+This fork installs the CLIs into `/usr/local/bin`, so the probe failed
+and the fingerprint service was never created — the lock screen showed
+no fingerprint option at all. Fix (safe while the pacman `fprintd`
+package is not installed, so the names are unowned):
+
+```sh
+for b in fprintd-list fprintd-enroll fprintd-verify fprintd-delete; do
+  sudo ln -sfn /usr/local/bin/$b /usr/bin/$b
+done
+sudo omarchy-apply-lock
+```
+
+This also installs the suspend-resume hook
+(`/usr/lib/systemd/system-sleep/fprintd-resume`) and the fprintd
+stop-timeout drop-in, which keep the sensor working after sleep.
+
+If the lock screen ever says **"Fingerprint sensor unavailable"**, it
+is a latched backoff state in the shell, not a broken sensor: the
+shell escalates after 3 attempts that never reached the reader (device
+busy / claimed elsewhere) and stops retrying. Unlock with face or
+password, then lock again — a fresh lock cycle resets the state.
 
 ## The combined flow (fingerprint + face + password)
 
