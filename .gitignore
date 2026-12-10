@@ -6,3 +6,5 @@ work/
 reference/
 tools/fp-probe
 captures/*.bin
+site/.venv/
+site/_build/
