@@ -451,3 +451,65 @@ enroll via fprintd once (under the persisted pairing).
   /usr/local/lib/security/pam_fprintd.so (symlink).
 - Backups: /etc/pam.d/sudo.bak.20261209-143824,
   /etc/pam.d/polkit-1.bak.1796813105.
+
+### 2026-12-10 - Lock-screen reliability: two failure modes found and fixed
+
+**Symptoms:** fingerprint on the lock screen sometimes failed to trigger
+at all, sometimes worked. Journal forensics over 08:22-09:16 showed two
+distinct modes.
+
+**Mode 1 - 30 s claim storm (08:22-08:26).** After `omarchy-apply-lock`
+ran at 08:22:02, the lock shell's PAM sessions collided with their own
+stuck claims: `pam_fprintd.so` without `timeout=` holds a no-touch scan
+window for the 30 s default (DEFAULT_TIMEOUT in pam_fprintd.c), the lock
+shell aborts a silent attempt at 20 s (`REACH_TIMEOUT_MS`) and backs off
+exponentially to 40 s, so its next claim hits `AlreadyInUse` against its
+own 30 s session. After 3 unreached attempts the shell latches
+`fingerprint-unavailable: streak=3` (08:24:01) and stops arming scans -
+"fingerprint fails to trigger entirely". It recovered on the first
+prompted session (08:37, `fingerprint-recovered: streak=6`).
+
+**Mode 2 - false rejects (09:10-09:11).** Opposite failure: everything
+reached the sensor, 3 real `verify-no-match` on a presented finger
+(09:10:39, 09:11:06, 09:11:10), then match at 09:11:23. Template quality:
+quick/sloppy lock-screen contact vs the careful enrollment touches.
+Windows runs an image-quality gate plus post-match template update
+(rev/FINDINGS.md 2026-10-14); the libfprint driver does neither.
+
+**Fixes applied:**
+
+- Lock PAM: `/etc/pam.d/omarchy-lock-fingerprint` ->
+  `auth required pam_fprintd.so max-tries=3 timeout=5` (backup kept).
+  Semantics verified in pam_fprintd.c: `timeout=` bounds each scan
+  window (a no-touch timeout ends the conversation), `max-tries` counts
+  scan attempts within one conversation (only real no-matches retry,
+  without re-claiming). 5 s << 20 s reach-abort ends the storm mode.
+- Right index re-enrolled (11 stages, a few retry-scan pushes, completed
+  cleanly). Fresh template: `scripts/verify-reliability.sh 10` = **10/10
+  matched** (avg ~3 s, every round a fresh claim/release), then two
+  lock/unlock cycles both matched on the shell's identify path with zero
+  cancelled claims and no unavailable streaks.
+
+**Enrollment gotchas hit along the way (all reproducible, all worth
+knowing):**
+
+- Polkit denies `net.reactivated.fprint.device.enroll` while the session
+  is locked - the agent cannot prompt. Enroll only from the active,
+  unlocked session; or run the CLI under sudo (root bypasses polkit).
+- A sudo-launched `fprintd-enroll` fires sudo's own PAM first
+  (`sufficient pam_fprintd.so max-tries=1 timeout=5`): its 5 s verify
+  claims the sensor and can race the enrollment claim -> AlreadyInUse.
+  Enrolling as the plain user avoids the collision entirely.
+- The sensor arms a 60 s window per enroll stage; no touch inside it ->
+  SSM "transfer timed out" -> CLI `enroll-unknown-error`. With
+  communication lag, a background re-arm loop beats one-shot attempts.
+- **Firmware wedge:** after many cancelled/time-out cycles the sensor
+  stopped detecting touch entirely (no LED, `Finger present` never fires,
+  USB resetting every ~63 s from the driver's timeout handling; unbind/
+  rebind did NOT clear it). A full reboot power-cycled it back. Suspend/
+  resume clears the milder wedged-claim form; the hard wedge needed the
+  reboot.
+
+**Open item:** re-running `omarchy-apply-lock` rewrites
+`omarchy-lock-fingerprint` with a bare `pam_fprintd.so` line and reverts
+the tuned parameters - re-apply after any re-run.
