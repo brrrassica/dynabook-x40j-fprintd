@@ -35,7 +35,7 @@ for i in $(seq 1 "$rounds"); do
   touch_seen=0
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$touch_seen" = 0 ] && [ -n "$cursor" ]; then
-      ev=$(journalctl -u fprintd --no-pager --since "$cursor" 2>/dev/null | grep -m1 'Finger present 1')
+      ev=$(journalctl -u fprintd --no-pager --after-cursor "$cursor" 2>/dev/null | grep -m1 'Finger present 1')
       if [ -n "$ev" ]; then
         touch_seen=1
         say "          $(awk '{print $3}' <<<"$ev")  finger detected, evaluating..."

@@ -77,7 +77,10 @@ for f in "${files[@]}"; do
     # howdy line when present: fingerprint gets its window first, the
     # IR camera only engages after the timeout.
     if grep -q "$howdy_re" "$f"; then
-      sed -i "/$howdy_re/i $line" "$f"
+      # Use "|" as the sed address delimiter: the pattern contains "/"
+      # (howdy/pam.py), which GNU sed would otherwise treat as the end of
+      # the address regex and fail to parse.
+      sed -i "\|$howdy_re|i $line" "$f"
     elif head -1 "$f" | grep -q '^#%PAM-1.0'; then
       sed -i "1a $line" "$f"
     else
