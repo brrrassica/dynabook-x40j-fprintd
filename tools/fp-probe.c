@@ -182,11 +182,13 @@ int main(int argc, char **argv)
    uint8_t resp[8192];
    int got;
 
-   if (argc > 1 && strcmp(argv[1], "--info") == 0)
+   if (argc == 1)
+      ; /* default: plain GET_VERSION probe */
+   else if (argc == 2 && strcmp(argv[1], "--info") == 0)
       info = 1;
-   else if (argc > 2 && strcmp(argv[1], "--storage") == 0)
+   else if (argc == 3 && strcmp(argv[1], "--storage") == 0)
       storage_out = argv[2];
-   else if (argc > 2 && strcmp(argv[1], "--restore-test") == 0)
+   else if (argc == 3 && strcmp(argv[1], "--restore-test") == 0)
       restore_file = argv[2];
    else
    {
@@ -304,9 +306,15 @@ int main(int argc, char **argv)
          uint32_t to_write = data_size;
          if (to_write > (uint32_t)(got - 8))
             to_write = got - 8;
-         fwrite(resp + 8, 1, to_write, f);
-         fclose(f);
-         printf("  wrote %u bytes to %s\n", to_write, storage_out);
+         size_t written = fwrite(resp + 8, 1, to_write, f);
+         if (fclose(f) != 0 || written != to_write)
+         {
+            fprintf(stderr, "short write to %s (%zu/%u bytes)\n", storage_out,
+                    written, to_write);
+            remove(storage_out);
+            goto out_release;
+         }
+         printf("  wrote %zu bytes to %s\n", written, storage_out);
       }
    }
 
