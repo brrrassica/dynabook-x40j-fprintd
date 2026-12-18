@@ -16,7 +16,7 @@ done
 
 echo
 echo "== devices =="
-fprintd-list "$USER" 2>&1 || true
+fprintd-list "${USER:-$(id -un)}" 2>&1 || true
 
 echo
 echo "== device properties =="

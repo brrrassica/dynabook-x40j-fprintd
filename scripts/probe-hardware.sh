@@ -19,7 +19,7 @@ echo "Found: $dev"
 
 # /dev/bus/usb/BBB/DDD from lsusb's "Bus 003 Device 005"
 read -r bus devnum < <(sed -E 's/^Bus ([0-9]+) Device ([0-9]+).*/\1 \2/' <<<"$dev")
-node=$(printf '/dev/bus/usb/%03d/%03d' "$bus" "$devnum")
+node=$(printf '/dev/bus/usb/%03d/%03d' "$((10#$bus))" "$((10#$devnum))")
 
 {
   echo "# Host: $(hostname)  collected: $(date -Iseconds)"
