@@ -40,7 +40,15 @@ if [[ $mode != dry-run && ! -e $polkit_file && -e /usr/lib/pam.d/polkit-1 ]]; th
 fi
 
 for f in "${files[@]}"; do
-  [[ -e $f ]] || { echo "skip: $f does not exist"; continue; }
+  # In dry-run, preview polkit against its packaged stack when /etc/pam.d
+  # does not have it yet: --apply would copy it into place first, so the
+  # preview must show that copy (and the insert against the copy), not skip.
+  preview=$f
+  if [[ $mode == dry-run && $f == "$polkit_file" && ! -e $f && -e /usr/lib/pam.d/polkit-1 ]]; then
+    echo "would copy /usr/lib/pam.d/polkit-1 -> $f (PAM reads /etc/pam.d first)"
+    preview=/usr/lib/pam.d/polkit-1
+  fi
+  [[ -e $preview ]] || { echo "skip: $f does not exist"; continue; }
 
   if [[ $mode == remove ]]; then
     if grep -q 'pam_fprintd\.so' "$f"; then
@@ -55,8 +63,8 @@ for f in "${files[@]}"; do
 
   if [[ $mode == dry-run ]]; then
     echo "== $f (dry run) =="
-    if grep -q 'pam_fprintd\.so' "$f"; then
-      grep 'pam_fprintd\.so' "$f" | sed 's/^/  current: /'
+    if grep -q 'pam_fprintd\.so' "$preview"; then
+      grep 'pam_fprintd\.so' "$preview" | sed 's/^/  current: /'
     else
       echo "  would insert above the howdy line (or after the header): $line"
     fi
