@@ -13,7 +13,7 @@
 # Ends with a summary: X/N matched.
 set -u
 rounds=${1:-10}
-user=${SUDO_USER:-$USER}
+user=${SUDO_USER:-${USER:-$(id -un)}}
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 

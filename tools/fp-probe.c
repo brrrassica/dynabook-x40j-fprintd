@@ -330,11 +330,13 @@ int main(int argc, char **argv)
          goto out_release;
       }
       size_t n = fread(backup, 1, sizeof(backup), f);
+      int extra = fgetc(f);
       fclose(f);
-      if (n != sizeof(backup))
+      if (n != sizeof(backup) || extra != EOF)
       {
-         fprintf(stderr, "%s: expected %d bytes, got %zu\n", restore_file,
-                 (int)sizeof(backup), n);
+         fprintf(stderr, "%s: expected exactly %d bytes, got %zu%s\n",
+                 restore_file, (int)sizeof(backup), n,
+                 extra != EOF ? " (file is larger)" : "");
          goto out_release;
       }
 
