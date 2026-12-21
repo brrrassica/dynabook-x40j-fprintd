@@ -10,6 +10,10 @@
 set -euo pipefail
 
 line='auth      sufficient      pam_fprintd.so max-tries=1 timeout=5'
+# Canonical-entry predicate. The value boundaries ([[:space:]]/$) after
+# "timeout=5" keep timeout=50/500 from matching, and the leading [^#]
+# ignores commented-out lines.
+canon_re='^[^#]*pam_fprintd\.so[[:space:]]+max-tries=1[[:space:]]+timeout=5([[:space:]]|$)'
 howdy_re='howdy/pam\.py'
 files=(/etc/pam.d/sudo /etc/pam.d/polkit-1)
 mode=dry-run
@@ -61,26 +65,36 @@ for f in "${files[@]}"; do
     continue
   fi
 
+  # Count pam_fprintd entries once: the dry-run preview and the apply
+  # branch must agree on what counts as configured (#14), and the
+  # anchored canonical check keeps timeout=50/500 from matching
+  # timeout=5 (#13).
+  n_pam=$(grep -c 'pam_fprintd\.so' "$preview" || true)
+  n_canon=$(grep -Ec "$canon_re" "$preview" || true)
+
   if [[ $mode == dry-run ]]; then
     echo "== $f (dry run) =="
-    if grep -q 'pam_fprintd\.so' "$preview"; then
+    if [[ $n_pam -eq 0 ]]; then
+      echo "  would insert above the howdy line (or after the header): $line"
+    elif [[ $n_pam -eq 1 && $n_canon -eq 1 ]]; then
       grep 'pam_fprintd\.so' "$preview" | sed 's/^/  current: /'
     else
-      echo "  would insert above the howdy line (or after the header): $line"
+      grep 'pam_fprintd\.so' "$preview" | sed 's/^/  current: /'
+      # Mirror the apply branch: an entry exists but is not canonical
+      # (different options or duplicated), so --apply will rewrite it.
+      echo "  would update to: $line"
     fi
     continue
   fi
 
-  if grep -q 'pam_fprintd\.so' "$f"; then
-    if grep -q "pam_fprintd\.so.*timeout=5" "$f"; then
-      echo "already configured: $f"
-    else
-      cp -a "$f" "$f.bak.$(date +%s)"
-      sed -i '/pam_fprintd\.so/c\'"$line" "$f"
-      echo "updated $f (backup: $f.bak.*)"
-    fi
+  if [[ $n_pam -eq 1 && $n_canon -eq 1 ]]; then
+    echo "already configured: $f"
   else
     cp -a "$f" "$f.bak.$(date +%s)"
+    # Normalize to exactly one entry: drop every pam_fprintd line
+    # (duplicates or stale options) so PAM never stacks two
+    # pam_fprintd invocations, then insert a single canonical line.
+    sed -i '/pam_fprintd\.so/d' "$f"
     # Insert after the #%PAM-1.0 header (never line 1), and above the
     # howdy line when present: fingerprint gets its window first, the
     # IR camera only engages after the timeout.
