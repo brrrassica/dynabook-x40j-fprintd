@@ -307,10 +307,15 @@ int main(int argc, char **argv)
          if (to_write > (uint32_t)(got - 8))
             to_write = got - 8;
          size_t written = fwrite(resp + 8, 1, to_write, f);
-         if (fclose(f) != 0 || written != to_write)
+         int close_rc = fclose(f);
+         if (written != to_write || close_rc != 0)
          {
-            fprintf(stderr, "short write to %s (%zu/%u bytes)\n", storage_out,
-                    written, to_write);
+            if (written != to_write)
+               fprintf(stderr, "short write to %s (%zu/%u bytes)\n", storage_out,
+                       written, to_write);
+            if (close_rc != 0)
+               fprintf(stderr, "failed to flush %s: %s\n", storage_out,
+                       strerror(errno));
             remove(storage_out);
             goto out_release;
          }
