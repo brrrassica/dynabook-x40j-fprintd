@@ -49,5 +49,5 @@ echo ">> site built into $PWD/$OUT"
 
 if [ "${1:-}" = "-s" ]; then
 	echo ">> serving on http://localhost:8080 (Ctrl-C to stop)"
-	cd "$OUT" && exec python3 -m http.server 8080
+	cd "$OUT" && exec python3 -m http.server 8080 --bind 127.0.0.1
 fi
