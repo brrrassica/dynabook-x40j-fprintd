@@ -226,11 +226,16 @@ int main(int argc, char **argv)
    /* 1. Read-only TLS session status. */
    rc = libusb_control_transfer(dev, 0xC0, REQUEST_TLS_SESSION_STATUS, 0, 0,
                                tls, sizeof(tls), 1000);
-   if (rc < 0)
+   if (rc != (int)sizeof(tls))
    {
-      fprintf(stderr,
-              "TLS status request failed: %s (%d). Not sending anything.\n",
-              libusb_error_name(rc), rc);
+      if (rc < 0)
+         fprintf(stderr,
+                 "TLS status request failed: %s (%d). Not sending anything.\n",
+                 libusb_error_name(rc), rc);
+      else
+         fprintf(stderr,
+                 "TLS status reply short: %d/%d bytes. Not sending anything.\n",
+                 rc, (int)sizeof(tls));
       goto out_release;
    }
    printf("TLS status reply (%d bytes): %02x %02x -> sensor %s\n", rc, tls[0],
@@ -297,22 +302,29 @@ int main(int argc, char **argv)
             goto out_release;
          uint32_t data_size = rd_u32(resp + 2);
          printf("  host partition size: %u\n", data_size);
+         if (data_size != HOST_PARTITION_SIZE ||
+             (uint32_t)(got - 8) < data_size)
+         {
+            fprintf(stderr,
+                    "host partition read short: declared %u bytes, received "
+                    "%u payload bytes; not writing %s.\n",
+                    data_size, (uint32_t)(got - 8), storage_out);
+            remove(storage_out);
+            goto out_release;
+         }
          FILE *f = fopen(storage_out, "wb");
          if (!f)
          {
             fprintf(stderr, "cannot open %s: %s\n", storage_out, strerror(errno));
             goto out_release;
          }
-         uint32_t to_write = data_size;
-         if (to_write > (uint32_t)(got - 8))
-            to_write = got - 8;
-         size_t written = fwrite(resp + 8, 1, to_write, f);
+         size_t written = fwrite(resp + 8, 1, data_size, f);
          int close_rc = fclose(f);
-         if (written != to_write || close_rc != 0)
+         if (written != data_size || close_rc != 0)
          {
-            if (written != to_write)
+            if (written != data_size)
                fprintf(stderr, "short write to %s (%zu/%u bytes)\n", storage_out,
-                       written, to_write);
+                       written, data_size);
             if (close_rc != 0)
                fprintf(stderr, "failed to flush %s: %s\n", storage_out,
                        strerror(errno));
