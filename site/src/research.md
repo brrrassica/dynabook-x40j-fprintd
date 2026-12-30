@@ -34,7 +34,7 @@ directory.
 
 ## The tools
 
-`tools/fp-probe.c` — standalone read-only libusb probe for the sensor:
+`tools/fp-probe.c` is a standalone read-only libusb probe for the sensor:
 `GET_VERSION`, `GET_START_INFO`, `HW_INFO_GET`, storage-partition read,
 and a restore-feasibility test mode. `scripts/` has the hardware
 re-capture, fprintd state inspection, PAM apply/remove and vpasskey

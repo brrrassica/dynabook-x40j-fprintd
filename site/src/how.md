@@ -1,6 +1,6 @@
 # How it works
 
-One page on the machinery — the stack, the sensor, and why two pieces
+One page on the machinery: the stack, the sensor, and why two pieces
 had to be patched. Deep protocol detail and the full experiment trail
 are in the [research notes](research.html).
 
@@ -16,7 +16,7 @@ pam_fprintd.so
 fprintd (patched)  ──►  libfprint (fork)  ──►  synatlsmoc driver  ──►  USB 06cb:00d4
 ```
 
-Everything is userspace. The sensor has **no kernel driver** — it's a
+Everything is userspace. The sensor has **no kernel driver**: it's a
 vendor-specific USB device (bulk OUT/IN + interrupt IN), claimed
 directly by `libfprint` through libusb when `fprintd` opens it.
 
@@ -25,13 +25,13 @@ directly by `libfprint` through libusb when `fprintd` opens it.
 | Field | Value |
 |---|---|
 | USB ID | `06cb:00d4` (Synaptics) |
-| Marketing name | Synaptics SecurePad — fingerprint reader integrated in the glass touchpad |
+| Marketing name | Synaptics SecurePad, the fingerprint reader integrated in the glass touchpad |
 | Windows driver family | `Synaptics UWP WBDI` (`synawudfbiousbuwp.inf`) |
 | SoC family | Synaptics **Tudor** match-in-sensor (firmware 10.1) |
 | Security model | host↔sensor **ECC/TLS** session; everything sensitive happens **on the sensor** |
 
 "Match-in-sensor" means fingers are enrolled into and matched against
-templates stored **inside the sensor** — the host never sees fingerprint
+templates stored **inside the sensor**; the host never sees fingerprint
 images. The host's job is to authenticate (pair, establish TLS) and
 relay commands.
 
@@ -39,14 +39,14 @@ relay commands.
 
 **1. `0001-synatlsmoc-add-06cb-00d4.patch`** (libfprint). The fork's
 `synatlsmoc` driver already implements the Tudor protocol this sensor
-speaks — the vendor Windows DLL was verified to use the same control
+speaks: the vendor Windows DLL was verified to use the same control
 requests (`0x14` TLS status, `0x15` DFT write), command framing and
 firmware gates. The patch adds the USB ID to the driver's ID table; the
 sensor reports firmware 10.1, exactly what the driver accepts.
 
 **2. `fprintd-load-store-persistent-data-from-device.patch`** (fprintd).
 Pairing data is exchanged with libfprint via the `fpi-persistent-data`
-API — but stock fprintd never persists it, so every daemon restart
+API, but stock fprintd never persists it, so every daemon restart
 would re-pair. And re-pairing **orphans all enrollments**: sensor-side
 templates are keyed to the active pairing (verified experimentally).
 The patch makes fprintd load the pairing at startup and save it on
@@ -59,7 +59,7 @@ the pairing + templates survive daemon restarts and reboots.
 
 The sensor keeps **one** host pairing in its storage partition. A fresh
 Linux PAIR replaces the Windows Hello pairing, and Windows will re-pair
-on its next boot — which orphans the Linux enrollments. Plaintext
+on its next boot, which orphans the Linux enrollments. Plaintext
 writes back to the sensor storage are denied by firmware (tested), so
 there is no restore path from Linux. Dual-boot users re-enroll after
 switching OSes; see [Install → dual-boot](install.html#read-this-first-dual-boot-windows).
@@ -68,12 +68,12 @@ switching OSes; see [Install → dual-boot](install.html#read-this-first-dual-bo
 
 Evaluated before building this (details in the research notes):
 
-- **Upstream libfprint** — has its own Synaptics drivers, but `00d4` is
+- **Upstream libfprint**: has its own Synaptics drivers, but `00d4` is
   not in the supported list; `fprintd` reports `No devices available`.
-- **python-validity / OpenSTKe / bing-kernel-drivers style shims** —
-  run the *vendor Windows driver* through a Win32 shim: proprietary
+- **python-validity / OpenSTKe / bing-kernel-drivers style shims**:
+  run the *vendor Windows driver* through a Win32 shim. Proprietary
   blobs, authors warn about bricked sensors; wrong SoC family here.
-- **Waiting upstream** — issue
+- **Waiting upstream**: issue
   [Popax21/synaTudor#53](https://github.com/Popax21/synaTudor/issues/53)
   tracks exactly this ID (Dynabook), still open; `synaTudorMiS` is the
   mature implementation of the same protocol, so extending it was the

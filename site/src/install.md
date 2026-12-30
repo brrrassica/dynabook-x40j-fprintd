@@ -54,8 +54,8 @@ and `fprintd` runs as root and opens the USB node directly.
 ## 2. Build fprintd with the persistent-data patch
 
 **This patch is mandatory.** `libfprint` hands pairing data to fprintd
-via the `fpi-persistent-data` API, but stock fprintd never stores it —
-without the patch, every daemon restart re-pairs and silently orphans
+via the `fpi-persistent-data` API, but stock fprintd never stores it.
+Without the patch, every daemon restart re-pairs and silently orphans
 every enrolled finger. The patch (243 lines, from `synaTudorMiS`)
 saves/loads it under `/var/lib/fprint/0-persistent/`:
 
@@ -84,20 +84,20 @@ fprintd-list "$USER"
 # -> "Synaptics Tudor Match-In-Sensor (press)"  means the driver found it
 ```
 
-First open pairs the sensor (Linux-generated pairing) — done once, then
+First open pairs the sensor (Linux-generated pairing); done once, then
 persisted. Continue with enrollment in [Daily use](use.html).
 
 ## Troubleshooting
 
-- **`No devices available`** — the `/usr/local` libfprint isn't being
+- **`No devices available`**. The `/usr/local` libfprint isn't being
   picked up: check `ldconfig -p | grep libfprint` and that the ID patch
   applied (build without `-Ddrivers=` narrowing prints all drivers).
-- **"Need to pair sensor" after a restart** — the fprintd patch is not
+- **"Need to pair sensor" after a restart**: the fprintd patch is not
   in the running daemon, or `/var/lib/fprint/0-persistent/` was deleted.
   Note deleting that file orphans existing enrollments.
-- **`AlreadyInUse` on claim** — another client (CLI verify, enroll,
+- **`AlreadyInUse` on claim**: another client (CLI verify, enroll,
   vpasskey) holds the sensor; it auto-releases when that process exits.
-- **Sensor state garbage / suspicious behavior** — `systemctl stop
+- **Sensor state garbage / suspicious behavior**: `systemctl stop
   fprintd`, reboot (hard power cycle resets the sensor), start again.
 
 Deeper state inspection and the protocol tools live in the research
