@@ -15,7 +15,14 @@ set -u
 rounds=${1:-10}
 user=${SUDO_USER:-${USER:-$(id -un)}}
 tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+pid=
+# Interrupting the poll loop is the normal way to abort while waiting for a
+# touch; without this the background fprintd-verify survives and keeps the
+# sensor claimed, so later rounds fail with AlreadyInUse (#23).
+cleanup() { [[ -n $pid ]] && kill "$pid" 2>/dev/null; rm -f "$tmp"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say() { printf '%s\n' "$*"; }
 
@@ -44,6 +51,7 @@ for i in $(seq 1 "$rounds"); do
     sleep 0.3
   done
   wait "$pid"
+  pid=   # reaped: cleanup must not signal a stale PID on a later exit (#23)
 
   dur=$(( ($(date +%s%3N) - start_ms + 500) / 1000 ))
   res=$(grep -oE 'verify-(match|no-match)' "$tmp" | head -1)

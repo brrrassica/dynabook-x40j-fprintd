@@ -67,10 +67,12 @@ fi
 
 echo
 echo "== verdict =="
+# Reflect the verdict in the exit status so callers can gate on it (#24).
 if [[ $fail -eq 0 ]]; then
   echo "Ready (or nearly): $pass pass(es), $fail missing."
+  exit 0
 else
   echo "Not ready yet: $pass pass(es), $fail missing prerequisite(s)."
   echo "See docs/integration-vpasskey.md for the integration plan."
+  exit 1
 fi
-exit 0

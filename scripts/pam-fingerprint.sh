@@ -98,11 +98,13 @@ for f in "${files[@]}"; do
     # Insert after the #%PAM-1.0 header (never line 1), and above the
     # howdy line when present: fingerprint gets its window first, the
     # IR camera only engages after the timeout.
-    if grep -q "$howdy_re" "$f"; then
-      # Use "|" as the sed address delimiter: the pattern contains "/"
-      # (howdy/pam.py), which GNU sed would otherwise treat as the end of
-      # the address regex and fail to parse.
-      sed -i "\|$howdy_re|i $line" "$f"
+    if first_howdy=$(grep -m1 -n "$howdy_re" "$f"); then
+      # Insert above the *first* howdy line only: sed's "i" fires at every
+      # regex-address match, so a second (stale or duplicate) howdy entry
+      # would stack a second pam_fprintd line (#22). Address the first
+      # match by line number instead of by regex.
+      n_howdy=${first_howdy%%:*}
+      sed -i "${n_howdy}i $line" "$f"
     elif head -1 "$f" | grep -q '^#%PAM-1.0'; then
       sed -i "1a $line" "$f"
     else
