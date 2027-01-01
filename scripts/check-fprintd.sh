@@ -10,8 +10,9 @@ echo
 echo "== service =="
 systemctl status fprintd --no-pager 2>&1 | head -10 || true
 
+# Exit non-zero when a required command is missing so callers can gate on it (#24).
 for cmd in fprintd-list fprintd-enroll fprintd-verify; do
-  command -v "$cmd" >/dev/null || { echo "$cmd: missing (install fprintd)"; exit 0; }
+  command -v "$cmd" >/dev/null || { echo "$cmd: missing (install fprintd)"; exit 1; }
 done
 
 echo
