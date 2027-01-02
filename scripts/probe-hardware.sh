@@ -10,8 +10,11 @@ mkdir -p "$out"
 vid=06cb
 pid=00d4
 
-dev=$(lsusb -d "$vid:$pid" | head -1 || true)
-if [[ -z $dev ]]; then
+# Distinguish "tool missing" from "hardware absent" (#31): a missing
+# lsusb must not be masked into a false hardware-negative result.
+command -v lsusb >/dev/null || { echo "lsusb: missing (install usbutils)" >&2; exit 1; }
+
+if ! dev=$(lsusb -d "$vid:$pid" | head -1); then
   echo "No USB device $vid:$pid found. Is this the right machine?" >&2
   exit 1
 fi
@@ -55,10 +58,14 @@ node=$(printf '/dev/bus/usb/%03d/%03d' "$((10#$bus))" "$((10#$devnum))")
   echo
   systemctl status fprintd 2>&1 | head -5 || true
   echo
-  if omarchy-hw-fingerprint; then
-    echo "omarchy-hw-fingerprint: device detected (exit 0)"
+  if command -v omarchy-hw-fingerprint >/dev/null; then
+    if omarchy-hw-fingerprint; then
+      echo "omarchy-hw-fingerprint: device detected (exit 0)"
+    else
+      echo "omarchy-hw-fingerprint: not detected (exit $?)"
+    fi
   else
-    echo "omarchy-hw-fingerprint: not detected (exit $?)"
+    echo "omarchy-hw-fingerprint: tool not on PATH"
   fi
 } > "$out/fprint-state.txt"
 
