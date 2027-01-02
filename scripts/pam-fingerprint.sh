@@ -72,22 +72,35 @@ for f in "${files[@]}"; do
   n_pam=$(grep -c 'pam_fprintd\.so' "$preview" || true)
   n_canon=$(grep -Ec "$canon_re" "$preview" || true)
 
+  # Position contract (#30): when a howdy line exists, the fingerprint
+  # entry must sit above it (fingerprint window first, IR camera only
+  # after the timeout). A canonical entry below the howdy line is not
+  # "already configured": fall through to the rewrite branch, which
+  # re-inserts above the first howdy line.
+  first_pam_ln=$(grep -nm1 'pam_fprintd\.so' "$preview" | cut -d: -f1) || true
+  first_howdy_ln=$(grep -m1 -n "$howdy_re" "$preview" | cut -d: -f1) || true
+  pos_ok=true
+  if [[ -n $first_howdy_ln && -n $first_pam_ln && $first_pam_ln -ge $first_howdy_ln ]]; then
+    pos_ok=false
+  fi
+
   if [[ $mode == dry-run ]]; then
     echo "== $f (dry run) =="
     if [[ $n_pam -eq 0 ]]; then
       echo "  would insert above the howdy line (or after the header): $line"
-    elif [[ $n_pam -eq 1 && $n_canon -eq 1 ]]; then
+    elif [[ $n_pam -eq 1 && $n_canon -eq 1 && $pos_ok == true ]]; then
       grep 'pam_fprintd\.so' "$preview" | sed 's/^/  current: /'
     else
       grep 'pam_fprintd\.so' "$preview" | sed 's/^/  current: /'
       # Mirror the apply branch: an entry exists but is not canonical
-      # (different options or duplicated), so --apply will rewrite it.
+      # (different options, duplicated, or below the howdy line), so
+      # --apply will rewrite it.
       echo "  would update to: $line"
     fi
     continue
   fi
 
-  if [[ $n_pam -eq 1 && $n_canon -eq 1 ]]; then
+  if [[ $n_pam -eq 1 && $n_canon -eq 1 && $pos_ok == true ]]; then
     echo "already configured: $f"
   else
     cp -a "$f" "$f.bak.$(date +%s)"

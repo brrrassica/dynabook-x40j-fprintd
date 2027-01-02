@@ -78,3 +78,9 @@ say
 say "summary: $matched/$rounds matched, $nomatch no-match, $errors errors  (${elapsed}s total)"
 journalctl -u fprintd --no-pager --since "-$((elapsed + 60))s" 2>/dev/null \
   | grep 'matched finger' | tail -5
+
+# Reflect the verdict in the exit status so callers can gate on it (#29):
+# a fully failed run previously fell off the end of `tail` and exited 0.
+if (( errors > 0 || matched < rounds )); then
+  exit 1
+fi
