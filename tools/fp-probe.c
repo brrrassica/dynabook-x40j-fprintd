@@ -75,7 +75,8 @@ static uint16_t rd_u16(const uint8_t *p)
 }
 
 /*
- * Send one command and read one reply. Returns the reply length, or -1.
+ * Send one command and read one reply. Returns the reply length, or -1 on
+ * a transfer failure or a rejected command (non-zero status header).
  * The sensor protocol is one request -> one reply, with a 2-byte status
  * header at the start of every reply.
  */
@@ -103,9 +104,14 @@ static int send_cmd(libusb_device_handle *dev, const uint8_t *cmd, int cmd_len,
       return -1;
    }
 
-   printf("%-16s reply (%d bytes), status 0x%04x:\n", name, got,
-          got >= 2 ? rd_u16(resp) : 0xffff);
+   uint16_t status = got >= 2 ? rd_u16(resp) : 0xffff;
+   printf("%-16s reply (%d bytes), status 0x%04x:\n", name, got, status);
    hexdump(resp, got);
+   if (status != 0)
+   {
+      fprintf(stderr, "%-16s command rejected: status 0x%04x\n", name, status);
+      return -1;
+   }
    return got;
 }
 
@@ -309,7 +315,6 @@ int main(int argc, char **argv)
                     "host partition read short: declared %u bytes, received "
                     "%u payload bytes; not writing %s.\n",
                     data_size, (uint32_t)(got - 8), storage_out);
-            remove(storage_out);
             goto out_release;
          }
          FILE *f = fopen(storage_out, "wb");
